@@ -1,0 +1,108 @@
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+
+from app.api.v1.router import api_router
+from app.core.config import get_settings
+from app.core.exceptions import (
+    AppError,
+    app_error_handler,
+    http_exception_handler,
+    validation_exception_handler,
+)
+from app.core.logging import configure_logging, get_logger, metrics
+from app.database.session import engine
+
+configure_logging()
+logger = get_logger("daypilot.api")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    settings = get_settings()
+    logger.info(
+        "Starting DayPilot AI backend",
+        extra={"extra_fields": {"environment": settings.ENVIRONMENT, "version": settings.APP_VERSION}},
+    )
+    yield
+    logger.info("Shutting down DayPilot AI backend")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title=settings.APP_NAME,
+        version=settings.APP_VERSION,
+        description=(
+            "DayPilot AI — Personal AI Daily Planner & Accountability Agent API. "
+            "Supports task management, deterministic smart scheduling, reminders, "
+            "accountability check-ins, controlled AI assistant tool-calling, and productivity analytics."
+        ),
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list or ["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def request_logging_middleware(request: Request, call_next):
+        start = time.perf_counter()
+        response = await call_next(request)
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        metrics.record_request(elapsed_ms, response.status_code)
+        logger.info(
+            "HTTP request processed",
+            extra={
+                "extra_fields": {
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": response.status_code,
+                    "latency_ms": round(elapsed_ms, 2),
+                }
+            },
+        )
+        return response
+
+    app.add_exception_handler(AppError, app_error_handler)
+    app.add_exception_handler(HTTPException, http_exception_handler)
+    app.add_exception_handler(RequestValidationError, validation_exception_handler)
+
+    @app.get("/health", tags=["Operations"])
+    def health() -> dict[str, str]:
+        return {"status": "ok", "service": settings.APP_NAME, "version": settings.APP_VERSION}
+
+    @app.get("/health/ready", tags=["Operations"])
+    def readiness() -> dict[str, object]:
+        db_ok = False
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            db_ok = True
+        except Exception:
+            db_ok = False
+        return {
+            "status": "ready" if db_ok else "degraded",
+            "database": "ok" if db_ok else "unreachable",
+            "broker_mode": "in_memory" if settings.USE_IN_MEMORY_BROKER else "redis",
+            "ai_mode": settings.AI_PROVIDER_MODE,
+            "push_mode": settings.PUSH_PROVIDER_MODE,
+        }
+
+    @app.get("/health/metrics", tags=["Operations"])
+    def health_metrics() -> dict[str, object]:
+        return metrics.snapshot()
+
+    app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+    return app
+
+
+app = create_app()

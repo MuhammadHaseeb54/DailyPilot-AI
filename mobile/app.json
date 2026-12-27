@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "DayPilot AI",
+    "slug": "daypilot-ai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "daypilot",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.daypilot.ai"
+    },
+    "android": {
+      "package": "com.daypilot.ai",
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#0F766E"
+        }
+      ],
+      "expo-asset",
+      "expo-font"
+    ],
+    "extra": {
+      "apiUrl": "http://localhost:8000/api/v1"
+    }
+  }
+}
