@@ -16,6 +16,8 @@ class UserPreferenceOut(BaseModel):
     quiet_hours_start: str
     quiet_hours_end: str
     notifications_enabled: bool
+    email_reminders_enabled: bool
+    default_reminder_channel: str
     default_reminder_offset_minutes: int
     checkin_grace_minutes: int
     no_response_policy: str
@@ -46,6 +48,8 @@ class UserProfileUpdate(BaseModel):
     quiet_hours_start: str | None = None
     quiet_hours_end: str | None = None
     notifications_enabled: bool | None = None
+    email_reminders_enabled: bool | None = None
+    default_reminder_channel: Literal["push", "local", "email", "both"] | None = None
     default_reminder_offset_minutes: int | None = Field(default=None, ge=0, le=1440)
     checkin_grace_minutes: int | None = Field(default=None, ge=5, le=720)
     no_response_policy: Literal["mark_no_response", "mark_missed"] | None = None

@@ -66,6 +66,8 @@ def update_user_profile(
         "quiet_hours_start",
         "quiet_hours_end",
         "notifications_enabled",
+        "email_reminders_enabled",
+        "default_reminder_channel",
         "default_reminder_offset_minutes",
         "checkin_grace_minutes",
         "no_response_policy",

@@ -11,12 +11,14 @@ from app.modules.reminders.schemas import (
     ReminderOut,
     ReminderUpdate,
     SnoozeRequest,
+    TestEmailReminderOut,
 )
 from app.modules.reminders.service import (
     create_reminder,
     delete_reminder,
     dispatch_due_notification_jobs,
     list_reminders,
+    send_test_reminder_email,
     snooze_reminder,
     update_reminder,
 )
@@ -77,3 +79,11 @@ def trigger_dispatch_due(
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
     return dispatch_due_notification_jobs(db, user_id=current_user.id, as_of=as_of)
+
+
+@router.post("/test-email", response_model=TestEmailReminderOut)
+def trigger_test_email(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TestEmailReminderOut:
+    return send_test_reminder_email(db, current_user)

@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   Modal,
   ScrollView,
@@ -10,7 +12,8 @@ import {
   View,
 } from "react-native";
 
-import { Colors } from "../theme/colors";
+import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import type { TaskItem, TaskPriority } from "../types/api";
 import { Button } from "./Button";
 
@@ -29,6 +32,7 @@ export interface TaskFormValues {
   schedule_now: boolean;
   start_hour: string;
   create_default_reminder: boolean;
+  reminder_channel: "push" | "email" | "both";
 }
 
 export function TaskModal({
@@ -42,6 +46,8 @@ export function TaskModal({
   onClose: () => void;
   onSubmit: (values: TaskFormValues) => Promise<void>;
 }) {
+  const { user } = useAuth();
+  const { colors, gradients, priorityColors, categoryColors, shadows } = useTheme();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("General");
@@ -53,6 +59,7 @@ export function TaskModal({
   const [scheduleNow, setScheduleNow] = useState(false);
   const [startHour, setStartHour] = useState("10:00");
   const [createReminder, setCreateReminder] = useState(true);
+  const [reminderChannel, setReminderChannel] = useState<"push" | "email" | "both">("both");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -107,6 +114,7 @@ export function TaskModal({
         schedule_now: scheduleNow,
         start_hour: startHour,
         create_default_reminder: createReminder,
+        reminder_channel: reminderChannel,
       });
       onClose();
     } catch (e) {
@@ -118,213 +126,338 @@ export function TaskModal({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
-        <View style={styles.header}>
-          <Text style={styles.heading}>{initialTask ? "Edit Task" : "New Task"}</Text>
-          <TouchableOpacity onPress={onClose}>
-            <Text style={styles.closeText}>Cancel</Text>
-          </TouchableOpacity>
-        </View>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <Text style={styles.label}>Title *</Text>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder="e.g., Study Machine Learning"
-          style={styles.input}
-        />
-
-        <Text style={styles.label}>Description</Text>
-        <TextInput
-          value={description}
-          onChangeText={setDescription}
-          placeholder="Optional details or notes"
-          multiline
-          style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
-        />
-
-        <Text style={styles.label}>Priority</Text>
-        <View style={styles.chipRow}>
-          {PRIORITIES.map((p) => (
+      <LinearGradient colors={gradients.pageBg} style={{ flex: 1 }}>
+        <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 48 }}>
+          <View style={styles.header}>
             <TouchableOpacity
-              key={p}
-              onPress={() => setPriority(p)}
-              style={[styles.chip, priority === p && styles.chipActive]}
+              onPress={onClose}
+              style={[styles.backBtn, { backgroundColor: colors.surface }]}
             >
-              <Text style={[styles.chipText, priority === p && styles.chipTextActive]}>
-                {p.toUpperCase()}
-              </Text>
+              <Ionicons name="chevron-back" size={20} color={colors.text} />
             </TouchableOpacity>
-          ))}
-        </View>
+            <Text style={[styles.heading, { color: colors.text }]}>
+              {initialTask ? "Edit Task" : "Create Task"}
+            </Text>
+            <View style={{ width: 38 }} />
+          </View>
 
-        <Text style={styles.label}>Category</Text>
-        <View style={styles.chipRow}>
-          {CATEGORIES.map((c) => (
-            <TouchableOpacity
-              key={c}
-              onPress={() => setCategory(c)}
-              style={[styles.chip, category === c && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, category === c && styles.chipTextActive]}>{c}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+          <View style={styles.iconHeroWrap}>
+            <LinearGradient colors={gradients.coralCta} style={[styles.iconTile, shadows.card]}>
+              <Ionicons name="sparkles" size={32} color="#FFFFFF" />
+            </LinearGradient>
+          </View>
 
-        <Text style={styles.label}>Estimated Duration (minutes)</Text>
-        <TextInput
-          value={estimated}
-          onChangeText={setEstimated}
-          keyboardType="number-pad"
-          style={styles.input}
-        />
+          {error ? (
+            <Text style={[styles.error, { backgroundColor: colors.dangerBg, color: colors.danger }]}>
+              {error}
+            </Text>
+          ) : null}
 
-        <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>Fixed Commitment (cannot be moved by AI)</Text>
-          <Switch value={isFixed} onValueChange={setIsFixed} />
-        </View>
+          <View
+            style={[
+              styles.bigInputCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+              shadows.card,
+            ]}
+          >
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder="Enter new task title..."
+              placeholderTextColor={colors.textMuted}
+              style={[styles.titleInput, { color: colors.text }]}
+            />
+            <TextInput
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Add notes, links, or study chapters (optional)"
+              placeholderTextColor={colors.textMuted}
+              multiline
+              style={[styles.descInput, { color: colors.textSecondary }]}
+            />
+          </View>
 
-        {!initialTask ? (
-          <>
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Schedule for today at specific time</Text>
-              <Switch value={scheduleNow} onValueChange={setScheduleNow} />
-            </View>
-
-            {scheduleNow ? (
-              <>
-                <Text style={styles.label}>Start Time (HH:MM 24h)</Text>
-                <TextInput
-                  value={startHour}
-                  onChangeText={setStartHour}
-                  placeholder="10:00"
-                  style={styles.input}
-                />
-                <View style={styles.switchRow}>
-                  <Text style={styles.switchLabel}>Attach Default Reminder</Text>
-                  <Switch value={createReminder} onValueChange={setCreateReminder} />
-                </View>
-              </>
-            ) : null}
-
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Recurring Task</Text>
-              <Switch value={recurring} onValueChange={setRecurring} />
-            </View>
-
-            {recurring ? (
-              <View style={styles.chipRow}>
-                {(["daily", "weekly"] as const).map((f) => (
+          <View
+            style={[
+              styles.sectionCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+              shadows.card,
+            ]}
+          >
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Priority</Text>
+            <View style={styles.chipRow}>
+              {PRIORITIES.map((p) => {
+                const active = priority === p;
+                const pCol = priorityColors[p];
+                return (
                   <TouchableOpacity
-                    key={f}
-                    onPress={() => setFrequency(f)}
-                    style={[styles.chip, frequency === f && styles.chipActive]}
+                    key={p}
+                    onPress={() => setPriority(p)}
+                    style={[
+                      styles.chip,
+                      active
+                        ? { backgroundColor: pCol.strip, borderColor: pCol.strip }
+                        : { backgroundColor: pCol.bg, borderColor: "transparent" },
+                    ]}
                   >
-                    <Text style={[styles.chipText, frequency === f && styles.chipTextActive]}>
-                      {f.toUpperCase()}
+                    <Text style={[styles.chipText, { color: active ? "#FFFFFF" : pCol.text }]}>
+                      {p.toUpperCase()}
                     </Text>
                   </TouchableOpacity>
-                ))}
-              </View>
-            ) : null}
-          </>
-        ) : null}
+                );
+              })}
+            </View>
 
-        <Button
-          title={initialTask ? "Save Changes" : "Create Task"}
-          onPress={handleSave}
-          loading={saving}
-          style={{ marginTop: 16 }}
-        />
-      </ScrollView>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Category</Text>
+            <View style={styles.chipRow}>
+              {CATEGORIES.map((c) => {
+                const active = category === c;
+                const catCol = categoryColors[c] ?? { bg: colors.surfaceSubtle, text: colors.textSecondary };
+                return (
+                  <TouchableOpacity
+                    key={c}
+                    onPress={() => setCategory(c)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.primary : catCol.bg,
+                        borderColor: active ? colors.primary : "transparent",
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.chipText, { color: active ? "#FFFFFF" : catCol.text }]}>
+                      {c}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Estimated Duration (minutes)
+            </Text>
+            <View style={styles.durationRow}>
+              {["15", "30", "45", "60", "90", "120"].map((m) => (
+                <TouchableOpacity
+                  key={m}
+                  onPress={() => setEstimated(m)}
+                  style={[
+                    styles.miniPill,
+                    { backgroundColor: estimated === m ? colors.primary : colors.surfaceSubtle },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      { color: estimated === m ? "#FFFFFF" : colors.textSecondary },
+                    ]}
+                  >
+                    {m}m
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              value={estimated}
+              onChangeText={setEstimated}
+              keyboardType="number-pad"
+              style={[styles.input, { backgroundColor: colors.surfaceSubtle, color: colors.text }]}
+            />
+          </View>
+
+          <View
+            style={[
+              styles.sectionCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+              shadows.card,
+            ]}
+          >
+            <View style={styles.switchRow}>
+              <Text style={[styles.switchLabel, { color: colors.text }]}>
+                Fixed Commitment (locked for AI)
+              </Text>
+              <Switch
+                value={isFixed}
+                onValueChange={setIsFixed}
+                trackColor={{ true: colors.primary, false: colors.borderStrong }}
+              />
+            </View>
+
+            {!initialTask ? (
+              <>
+                <View style={styles.switchRow}>
+                  <Text style={[styles.switchLabel, { color: colors.text }]}>
+                    Schedule today at specific time
+                  </Text>
+                  <Switch
+                    value={scheduleNow}
+                    onValueChange={setScheduleNow}
+                    trackColor={{ true: colors.primary, false: colors.borderStrong }}
+                  />
+                </View>
+
+                {scheduleNow ? (
+                  <>
+                    <Text style={[styles.label, { color: colors.textSecondary }]}>
+                      Start Time (HH:MM 24h)
+                    </Text>
+                    <TextInput
+                      value={startHour}
+                      onChangeText={setStartHour}
+                      placeholder="10:00"
+                      placeholderTextColor={colors.textMuted}
+                      style={[
+                        styles.input,
+                        { backgroundColor: colors.surfaceSubtle, color: colors.text },
+                      ]}
+                    />
+                    <View style={styles.switchRow}>
+                      <Text style={[styles.switchLabel, { color: colors.text }]}>
+                        Attach Reminder (Email / Push)
+                      </Text>
+                      <Switch
+                        value={createReminder}
+                        onValueChange={setCreateReminder}
+                        trackColor={{ true: colors.primary, false: colors.borderStrong }}
+                      />
+                    </View>
+                    {createReminder ? (
+                      <View style={{ marginTop: 6 }}>
+                        <View style={styles.chipRow}>
+                          {(["both", "email", "push"] as const).map((ch) => (
+                            <TouchableOpacity
+                              key={ch}
+                              onPress={() => setReminderChannel(ch)}
+                              style={[
+                                styles.chip,
+                                {
+                                  backgroundColor:
+                                    reminderChannel === ch ? colors.primary : colors.surfaceSubtle,
+                                  borderColor:
+                                    reminderChannel === ch ? colors.primary : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.chipText,
+                                  {
+                                    color:
+                                      reminderChannel === ch ? "#FFFFFF" : colors.textSecondary,
+                                  },
+                                ]}
+                              >
+                                {ch === "both" ? "EMAIL + PUSH" : ch.toUpperCase()}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                        {reminderChannel !== "push" && user?.email ? (
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              color: colors.textSecondary,
+                              marginTop: 6,
+                              fontWeight: "600",
+                            }}
+                          >
+                            📧 Sends to login email: {user.email}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </>
+                ) : null}
+
+                <View style={styles.switchRow}>
+                  <Text style={[styles.switchLabel, { color: colors.text }]}>Repeat Task</Text>
+                  <Switch
+                    value={recurring}
+                    onValueChange={setRecurring}
+                    trackColor={{ true: colors.primary, false: colors.borderStrong }}
+                  />
+                </View>
+
+                {recurring ? (
+                  <View style={[styles.chipRow, { marginTop: 10 }]}>
+                    {(["daily", "weekly"] as const).map((f) => (
+                      <TouchableOpacity
+                        key={f}
+                        onPress={() => setFrequency(f)}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: frequency === f ? colors.primary : colors.surfaceSubtle,
+                            borderColor: frequency === f ? colors.primary : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            { color: frequency === f ? "#FFFFFF" : colors.textSecondary },
+                          ]}
+                        >
+                          {f.toUpperCase()}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+          </View>
+
+          <Button
+            title={initialTask ? "Save Changes" : "Create Task"}
+            variant="coral"
+            onPress={handleSave}
+            loading={saving}
+            style={{ marginTop: 6 }}
+          />
+        </ScrollView>
+      </LinearGradient>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    padding: 20,
-  },
+  container: { flex: 1, padding: 20 },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 16,
-    marginTop: 8,
+    marginBottom: 14,
+    marginTop: 6,
   },
-  heading: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: Colors.text,
-  },
-  closeText: {
-    fontSize: 15,
-    color: Colors.primary,
-    fontWeight: "600",
-  },
-  error: {
-    backgroundColor: Colors.dangerBg,
-    color: Colors.danger,
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 12,
-    fontSize: 13,
-  },
+  backBtn: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  heading: { fontSize: 19, fontWeight: "800" },
+  iconHeroWrap: { alignItems: "center", marginBottom: 16 },
+  iconTile: { width: 68, height: 68, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  error: { padding: 12, borderRadius: 16, marginBottom: 12, fontSize: 13, fontWeight: "700" },
+  bigInputCard: { borderRadius: 24, padding: 16, marginBottom: 14, borderWidth: 1 },
+  titleInput: { fontSize: 18, fontWeight: "800", paddingVertical: 6 },
+  descInput: { fontSize: 14, minHeight: 54, textAlignVertical: "top", marginTop: 6 },
+  sectionCard: { borderRadius: 24, padding: 16, marginBottom: 14, borderWidth: 1 },
   label: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: Colors.textSecondary,
-    marginTop: 12,
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 12,
-    padding: 12,
-    fontSize: 15,
-    color: Colors.text,
-  },
-  chipRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  chipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  chipText: {
     fontSize: 12,
-    fontWeight: "700",
-    color: Colors.textSecondary,
+    fontWeight: "800",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    marginTop: 10,
+    marginBottom: 8,
   },
-  chipTextActive: {
-    color: "#FFFFFF",
-  },
+  input: { borderRadius: 14, padding: 12, fontSize: 15, marginTop: 6 },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  durationRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4 },
+  miniPill: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
+  chip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
+  chipText: { fontSize: 12, fontWeight: "800" },
   switchRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 14,
+    paddingVertical: 8,
   },
-  switchLabel: {
-    flex: 1,
-    fontSize: 14,
-    color: Colors.text,
-    marginRight: 10,
-  },
+  switchLabel: { flex: 1, fontSize: 14, fontWeight: "600", marginRight: 10 },
 });

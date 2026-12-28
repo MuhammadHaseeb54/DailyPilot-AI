@@ -4,14 +4,14 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 ReminderType = Literal["pre_start", "start", "followup_checkin", "custom"]
-ReminderChannel = Literal["push", "local"]
+ReminderChannel = Literal["push", "local", "email", "both"]
 
 
 class ReminderCreate(BaseModel):
     occurrence_id: str
     reminder_type: ReminderType = "pre_start"
     offset_minutes: int = Field(default=15, ge=0, le=1440)
-    channel: ReminderChannel = "push"
+    channel: ReminderChannel = "both"
 
 
 class ReminderUpdate(BaseModel):
@@ -36,9 +36,18 @@ class NotificationJobOut(BaseModel):
     max_attempts: int
     provider_message_id: str | None = None
     last_error: str | None = None
+    payload: dict = Field(default_factory=dict)
     sent_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+
+class TestEmailReminderOut(BaseModel):
+    success: bool
+    mode: str
+    recipient_email: str
+    provider_message_id: str | None = None
+    message: str
 
 
 class ReminderOut(BaseModel):

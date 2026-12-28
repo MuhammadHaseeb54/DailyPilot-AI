@@ -1614,6 +1614,32 @@
         }
       }
     },
+    "/api/v1/reminders/test-email": {
+      "post": {
+        "tags": [
+          "Reminders"
+        ],
+        "summary": "Trigger Test Email",
+        "operationId": "trigger_test_email_api_v1_reminders_test_email_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestEmailReminderOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/occurrences/{occurrence_id}/check-ins": {
       "post": {
         "tags": [
@@ -3499,6 +3525,10 @@
             ],
             "title": "Last Error"
           },
+          "payload": {
+            "type": "object",
+            "title": "Payload"
+          },
           "sent_at": {
             "anyOf": [
               {
@@ -3913,10 +3943,12 @@
             "type": "string",
             "enum": [
               "push",
-              "local"
+              "local",
+              "email",
+              "both"
             ],
             "title": "Channel",
-            "default": "push"
+            "default": "both"
           }
         },
         "type": "object",
@@ -4019,7 +4051,9 @@
                 "type": "string",
                 "enum": [
                   "push",
-                  "local"
+                  "local",
+                  "email",
+                  "both"
                 ]
               },
               {
@@ -4445,6 +4479,23 @@
               }
             ],
             "title": "Reminder Offset Minutes"
+          },
+          "reminder_channel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "push",
+                  "local",
+                  "email",
+                  "both"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminder Channel"
           }
         },
         "type": "object",
@@ -4782,6 +4833,45 @@
         "type": "object",
         "title": "TaskUpdate"
       },
+      "TestEmailReminderOut": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "recipient_email": {
+            "type": "string",
+            "title": "Recipient Email"
+          },
+          "provider_message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Message Id"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "mode",
+          "recipient_email",
+          "message"
+        ],
+        "title": "TestEmailReminderOut"
+      },
       "TimeSlotOut": {
         "properties": {
           "start_time": {
@@ -4871,6 +4961,14 @@
             "type": "boolean",
             "title": "Notifications Enabled"
           },
+          "email_reminders_enabled": {
+            "type": "boolean",
+            "title": "Email Reminders Enabled"
+          },
+          "default_reminder_channel": {
+            "type": "string",
+            "title": "Default Reminder Channel"
+          },
           "default_reminder_offset_minutes": {
             "type": "integer",
             "title": "Default Reminder Offset Minutes"
@@ -4908,6 +5006,8 @@
           "quiet_hours_start",
           "quiet_hours_end",
           "notifications_enabled",
+          "email_reminders_enabled",
+          "default_reminder_channel",
           "default_reminder_offset_minutes",
           "checkin_grace_minutes",
           "no_response_policy",
@@ -5058,6 +5158,34 @@
               }
             ],
             "title": "Notifications Enabled"
+          },
+          "email_reminders_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Reminders Enabled"
+          },
+          "default_reminder_channel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "push",
+                  "local",
+                  "email",
+                  "both"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Reminder Channel"
           },
           "default_reminder_offset_minutes": {
             "anyOf": [

@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
+from app.modules.reminders.email_adapter import mock_email_adapter
 from app.modules.reminders.push_adapter import mock_push_adapter
 from tests.conftest import register_and_auth_headers
 
@@ -30,7 +31,12 @@ def test_tc06_tc14_tc15_reminders_quiet_hours_snooze_retry_timezone_and_delete(c
     rem_resp = client.post(
         "/api/v1/reminders",
         headers=headers,
-        json={"occurrence_id": occ_id, "reminder_type": "pre_start", "offset_minutes": 15},
+        json={
+            "occurrence_id": occ_id,
+            "reminder_type": "pre_start",
+            "offset_minutes": 15,
+            "channel": "push",
+        },
     )
     assert rem_resp.status_code == 201, rem_resp.text
     rem = rem_resp.json()
@@ -202,3 +208,49 @@ def test_tc07_tc08_tc09_checkins_evidence_and_no_response_policy(client: TestCli
     ).json()
     assert occ4_checkins[0]["outcome"] == "no_response"
     assert occ4_checkins[0]["outcome"] != "completed"
+
+
+def test_email_channel_reminders_dispatched_to_user_login_email(client: TestClient):
+    mock_email_adapter.reset()
+    mock_push_adapter.reset()
+    headers, _ = register_and_auth_headers(
+        client, email="pilot.mail@gmail.com", display_name="Mail Pilot", timezone="UTC"
+    )
+
+    tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).date()
+    start_dt = datetime(tomorrow.year, tomorrow.month, tomorrow.day, 15, 0, tzinfo=timezone.utc)
+    end_dt = start_dt + timedelta(hours=1)
+
+    # Create task with default email reminder channel
+    task = client.post(
+        "/api/v1/tasks",
+        headers=headers,
+        json={
+            "title": "FYP Defense Practice",
+            "scheduled_start": start_dt.isoformat(),
+            "scheduled_end": end_dt.isoformat(),
+            "create_default_reminder": True,
+            "reminder_channel": "email",
+        },
+    ).json()
+    assert len(task["occurrences"]) == 1
+
+    # Dispatch due reminders -> email sent specifically to logged-in user's email
+    dispatch = client.post(
+        "/api/v1/reminders/dispatch-due",
+        headers=headers,
+        params={"as_of": (start_dt + timedelta(minutes=1)).isoformat()},
+    )
+    assert dispatch.status_code == 200
+    assert dispatch.json()["sent"] == 1
+    assert dispatch.json()["emails_sent"] == 1
+    assert len(mock_email_adapter.sent_emails) == 1
+    assert mock_email_adapter.sent_emails[0]["to"] == "pilot.mail@gmail.com"
+    assert "FYP Defense Practice" in mock_email_adapter.sent_emails[0]["subject"]
+
+    # Test immediate /reminders/test-email endpoint
+    test_mail = client.post("/api/v1/reminders/test-email", headers=headers)
+    assert test_mail.status_code == 200
+    assert test_mail.json()["success"] is True
+    assert test_mail.json()["recipient_email"] == "pilot.mail@gmail.com"
+    assert len(mock_email_adapter.sent_emails) == 2

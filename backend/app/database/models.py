@@ -71,6 +71,8 @@ class UserPreference(Base):
     quiet_hours_start: Mapped[str] = mapped_column(String(5), nullable=False, default="22:00")
     quiet_hours_end: Mapped[str] = mapped_column(String(5), nullable=False, default="07:00")
     notifications_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    email_reminders_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    default_reminder_channel: Mapped[str] = mapped_column(String(24), nullable=False, default="both")
     default_reminder_offset_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
     checkin_grace_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     no_response_policy: Mapped[str] = mapped_column(

@@ -1,5 +1,8 @@
 import React, { useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -11,11 +14,11 @@ import {
 } from "react-native";
 
 import { Badge } from "../../src/components/Badge";
-import { Button } from "../../src/components/Button";
+import { PilotMascot } from "../../src/components/PilotMascot";
 import { ProposalCard } from "../../src/components/ProposalCard";
 import { ErrorBanner } from "../../src/components/StateViews";
+import { useTheme } from "../../src/context/ThemeContext";
 import { daypilotApi } from "../../src/services/daypilotApi";
-import { Colors } from "../../src/theme/colors";
 import type { ScheduleProposal } from "../../src/types/api";
 
 interface ChatEntry {
@@ -24,30 +27,44 @@ interface ChatEntry {
   content: string;
   tools?: string[];
   proposal?: ScheduleProposal | null;
-  providerUsed?: string;
 }
 
-const QUICK_PROMPTS = [
-  "Tomorrow I need to study machine learning for two hours and work on my FYP for one hour",
-  "Plan my schedule for today",
-  "How productive was I this week?",
-  "Show my tasks",
-];
-
 export default function AssistantScreen() {
+  const { colors, gradients, shadows } = useTheme();
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
-  const [messages, setMessages] = useState<ChatEntry[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content:
-        "Hi! I'm DayPilot AI. Tell me what you need to get done, ask me to build your daily plan, report a missed task for rescheduling, or review your productivity.",
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatEntry[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [proposalBusy, setProposalBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const starterCards = [
+    {
+      icon: "chatbubble-ellipses" as const,
+      cardBg: colors.bentoPurpleBg,
+      iconBg: colors.primary,
+      title: "Add Tasks Naturally",
+      subtitle: "Tell me what you need to finish and I'll structure it.",
+      prompt:
+        "Tomorrow I need to study machine learning for two hours, work on my FYP for one hour, and apply for three internships.",
+    },
+    {
+      icon: "calendar" as const,
+      cardBg: colors.bentoCoralBg,
+      iconBg: colors.coral,
+      title: "What Should I Do Today?",
+      subtitle: "Generate a realistic, conflict-free smart schedule.",
+      prompt: "Plan my schedule for today",
+    },
+    {
+      icon: "analytics" as const,
+      cardBg: colors.bentoMintBg,
+      iconBg: colors.mint,
+      title: "What Did You Notice?",
+      subtitle: "A gentle insight from your recent productivity patterns.",
+      prompt: "How productive was I this week?",
+    },
+  ];
 
   const sendMessage = async (textToSend?: string) => {
     const content = (textToSend ?? input).trim();
@@ -56,12 +73,7 @@ export default function AssistantScreen() {
     setError(null);
     setSending(true);
 
-    const userBubble: ChatEntry = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content,
-    };
-    setMessages((prev) => [...prev, userBubble]);
+    setMessages((prev) => [...prev, { id: `user-${Date.now()}`, role: "user", content }]);
 
     try {
       const reply = await daypilotApi.sendAssistantMessage({
@@ -77,7 +89,6 @@ export default function AssistantScreen() {
           content: reply.reply,
           tools: reply.tool_executions.map((t) => t.tool_name),
           proposal: reply.proposal,
-          providerUsed: reply.provider_used,
         },
       ]);
     } catch (e) {
@@ -115,127 +126,252 @@ export default function AssistantScreen() {
     }
   };
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={90}
-    >
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 20 }}>
-        {error ? <ErrorBanner message={error} /> : null}
+  const isEmpty = messages.length === 0;
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-          <View style={styles.promptRow}>
-            {QUICK_PROMPTS.map((q) => (
-              <TouchableOpacity
-                key={q}
-                onPress={() => sendMessage(q)}
-                style={styles.promptChip}
+  return (
+    <LinearGradient colors={gradients.pageBg} style={{ flex: 1 }}>
+      <KeyboardAvoidingView
+        style={styles.shell}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={20}
+      >
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          {error ? <ErrorBanner message={error} /> : null}
+
+          {isEmpty ? (
+            <View style={styles.welcomeWrap}>
+              <PilotMascot mood="assistant" size={116} />
+              <Text style={[styles.welcomeHeading, { color: colors.text }]}>
+                Hello, How can{"\n"}I help you?
+              </Text>
+
+              <View style={styles.starterList}>
+                {starterCards.map((card) => (
+                  <TouchableOpacity
+                    key={card.title}
+                    activeOpacity={0.85}
+                    onPress={() => sendMessage(card.prompt)}
+                    style={[
+                      styles.starterCard,
+                      { backgroundColor: card.cardBg, borderColor: colors.border },
+                      shadows.card,
+                    ]}
+                  >
+                    <View style={[styles.starterIcon, { backgroundColor: card.iconBg }]}>
+                      <Ionicons name={card.icon} size={20} color="#FFFFFF" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.starterTitle, { color: colors.text }]}>
+                        {card.title}
+                      </Text>
+                      <Text style={[styles.starterSub, { color: colors.textSecondary }]}>
+                        {card.subtitle}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ) : (
+            <View style={styles.chatList}>
+              <View
+                style={[
+                  styles.chatHeaderRow,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  shadows.card,
+                ]}
               >
-                <Text style={styles.promptChipText}>{q}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+                <PilotMascot mood="assistant" size={44} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.chatHeaderTitle, { color: colors.text }]}>
+                    DayPilot AI Companion
+                  </Text>
+                  <Text style={[styles.chatHeaderSub, { color: colors.textMuted }]}>
+                    Controlled tools • User-approved schedules
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => {
+                    setMessages([]);
+                    setConversationId(undefined);
+                  }}
+                  style={[styles.newChatPill, { backgroundColor: colors.primaryLight }]}
+                >
+                  <Text style={[styles.newChatText, { color: colors.primaryDark }]}>New</Text>
+                </TouchableOpacity>
+              </View>
+
+              {messages.map((m) => (
+                <View
+                  key={m.id}
+                  style={[
+                    styles.bubbleWrapper,
+                    m.role === "user" ? styles.userAlign : styles.assistantAlign,
+                  ]}
+                >
+                  {m.role === "user" ? (
+                    <LinearGradient
+                      colors={gradients.primaryButton}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[styles.bubble, shadows.card]}
+                    >
+                      <Text style={styles.userText}>{m.content}</Text>
+                    </LinearGradient>
+                  ) : (
+                    <View
+                      style={[
+                        styles.bubble,
+                        { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
+                        shadows.card,
+                      ]}
+                    >
+                      <Text style={[styles.assistantText, { color: colors.text }]}>
+                        {m.content}
+                      </Text>
+                      {m.tools && m.tools.length > 0 ? (
+                        <View style={styles.toolsRow}>
+                          {m.tools.map((t, i) => (
+                            <Badge
+                              key={`${t}-${i}`}
+                              label={`tool: ${t}`}
+                              bg={colors.primaryLight}
+                              color={colors.primaryDark}
+                            />
+                          ))}
+                        </View>
+                      ) : null}
+                    </View>
+                  )}
+
+                  {m.proposal ? (
+                    <View style={{ width: "100%", marginTop: 10 }}>
+                      <ProposalCard
+                        proposal={m.proposal}
+                        busy={proposalBusy}
+                        onApprove={handleApproveProposal}
+                        onReject={handleRejectProposal}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          )}
         </ScrollView>
 
-        {messages.map((m) => (
-          <View
-            key={m.id}
-            style={[
-              styles.bubbleWrapper,
-              m.role === "user" ? styles.userAlign : styles.assistantAlign,
-            ]}
+        <View style={styles.composerOuter}>
+          <LinearGradient
+            colors={gradients.aiBanner}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.composerFrame, shadows.card]}
           >
-            <View
-              style={[
-                styles.bubble,
-                m.role === "user" ? styles.userBubble : styles.assistantBubble,
-              ]}
-            >
-              <Text style={m.role === "user" ? styles.userText : styles.assistantText}>
-                {m.content}
-              </Text>
-              {m.tools && m.tools.length > 0 ? (
-                <View style={styles.toolsRow}>
-                  {m.tools.map((t, i) => (
-                    <Badge
-                      key={`${t}-${i}`}
-                      label={`tool: ${t}`}
-                      bg={Colors.primaryLight}
-                      color={Colors.primaryDark}
-                    />
-                  ))}
-                </View>
-              ) : null}
+            <View style={styles.composerTopStrip}>
+              <Text style={styles.composerTag}>✨ DayPilot Smart Assistant</Text>
+              <Text style={styles.composerHint}>Approval gated</Text>
             </View>
-            {m.proposal ? (
-              <View style={{ width: "100%", marginTop: 8 }}>
-                <ProposalCard
-                  proposal={m.proposal}
-                  busy={proposalBusy}
-                  onApprove={handleApproveProposal}
-                  onReject={handleRejectProposal}
-                />
-              </View>
-            ) : null}
-          </View>
-        ))}
-      </ScrollView>
-
-      <View style={styles.inputBar}>
-        <TextInput
-          value={input}
-          onChangeText={setInput}
-          placeholder="Ask DayPilot AI to plan, add tasks, or reschedule..."
-          style={styles.input}
-          onSubmitEditing={() => sendMessage()}
-        />
-        <Button title="Send" onPress={() => sendMessage()} loading={sending} />
-      </View>
-    </KeyboardAvoidingView>
+            <View style={[styles.composerWhiteBox, { backgroundColor: colors.surface }]}>
+              <TextInput
+                value={input}
+                onChangeText={setInput}
+                placeholder="Ask anything about your tasks or schedule..."
+                placeholderTextColor={colors.textMuted}
+                style={[styles.input, { color: colors.text }]}
+                onSubmitEditing={() => sendMessage()}
+              />
+              <TouchableOpacity
+                onPress={() => sendMessage()}
+                disabled={sending || !input.trim()}
+                style={styles.sendBtnWrap}
+              >
+                <LinearGradient colors={gradients.mintCta} style={styles.sendBtn}>
+                  {sending ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="paper-plane" size={18} color="#FFFFFF" />
+                  )}
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          </LinearGradient>
+        </View>
+      </KeyboardAvoidingView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  promptRow: { flexDirection: "row", gap: 8 },
-  promptChip: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    maxWidth: 260,
+  shell: { flex: 1, maxWidth: 640, width: "100%", alignSelf: "center" },
+  scrollContent: { padding: 18, paddingTop: 48, paddingBottom: 20, flexGrow: 1 },
+  welcomeWrap: { alignItems: "center", paddingTop: 10 },
+  welcomeHeading: {
+    fontSize: 28,
+    fontWeight: "900",
+    textAlign: "center",
+    marginTop: 8,
+    marginBottom: 22,
+    lineHeight: 34,
   },
-  promptChipText: { fontSize: 12, color: Colors.primaryDark, fontWeight: "600" },
+  starterList: { width: "100%", gap: 12 },
+  starterCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 22,
+    padding: 15,
+    gap: 12,
+    borderWidth: 1,
+  },
+  starterIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  starterTitle: { fontSize: 15, fontWeight: "800" },
+  starterSub: { fontSize: 12, marginTop: 2 },
+  chatList: { paddingBottom: 12 },
+  chatHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 20,
+    padding: 12,
+    marginBottom: 14,
+    borderWidth: 1,
+  },
+  chatHeaderTitle: { fontSize: 15, fontWeight: "800" },
+  chatHeaderSub: { fontSize: 11 },
+  newChatPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  newChatText: { fontSize: 12, fontWeight: "800" },
   bubbleWrapper: { marginBottom: 12, maxWidth: "92%" },
   userAlign: { alignSelf: "flex-end" },
-  assistantAlign: { alignSelf: "flex-start", width: "92%" },
-  bubble: { borderRadius: 16, padding: 12 },
-  userBubble: { backgroundColor: Colors.primary },
-  assistantBubble: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  userText: { color: "#FFFFFF", fontSize: 14 },
-  assistantText: { color: Colors.text, fontSize: 14, lineHeight: 20 },
-  toolsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
-  inputBar: {
+  assistantAlign: { alignSelf: "flex-start", width: "94%" },
+  bubble: { borderRadius: 22, padding: 14 },
+  userText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600", lineHeight: 20 },
+  assistantText: { fontSize: 14, lineHeight: 21 },
+  toolsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
+  composerOuter: { paddingHorizontal: 16, paddingBottom: 92, paddingTop: 6 },
+  composerFrame: { borderRadius: 26, padding: 4 },
+  composerTopStrip: {
     flexDirection: "row",
-    gap: 8,
-    padding: 12,
-    backgroundColor: Colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: Colors.surfaceSubtle,
-    borderRadius: 12,
+    justifyContent: "space-between",
     paddingHorizontal: 12,
-    fontSize: 14,
-    color: Colors.text,
+    paddingVertical: 6,
   },
+  composerTag: { fontSize: 11, fontWeight: "800", color: "#FFFFFF" },
+  composerHint: { fontSize: 11, fontWeight: "700", color: "rgba(255,255,255,0.88)" },
+  composerWhiteBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 22,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    gap: 8,
+  },
+  input: { flex: 1, fontSize: 14, paddingVertical: 8 },
+  sendBtnWrap: { borderRadius: 20, overflow: "hidden" },
+  sendBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
 });

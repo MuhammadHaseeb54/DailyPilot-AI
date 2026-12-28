@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { router } from "expo-router";
 
 import { Badge } from "../../src/components/Badge";
@@ -7,8 +16,9 @@ import { Button } from "../../src/components/Button";
 import { Card } from "../../src/components/Card";
 import { ProposalCard } from "../../src/components/ProposalCard";
 import { EmptyView, ErrorBanner, LoadingView } from "../../src/components/StateViews";
+import { WeekDayStrip } from "../../src/components/WeekDayStrip";
+import { useTheme } from "../../src/context/ThemeContext";
 import { daypilotApi } from "../../src/services/daypilotApi";
-import { Colors, PriorityColors, StatusColors } from "../../src/theme/colors";
 import type { DaySchedule, ScheduleProposal } from "../../src/types/api";
 
 function formatClock(iso: string): string {
@@ -16,6 +26,7 @@ function formatClock(iso: string): string {
 }
 
 export default function ScheduleScreen() {
+  const { colors, gradients, priorityColors, statusColors, categoryColors, shadows } = useTheme();
   const [dateOffset, setDateOffset] = useState(0);
   const [schedule, setSchedule] = useState<DaySchedule | null>(null);
   const [proposals, setProposals] = useState<ScheduleProposal[]>([]);
@@ -107,150 +118,268 @@ export default function ScheduleScreen() {
     }
   };
 
-  if (loading) return <LoadingView message="Loading daily timeline..." />;
+  if (loading) return <LoadingView message="Building your daily timeline..." />;
+
+  const scheduledMinutes =
+    schedule?.items.reduce((acc, i) => {
+      return (
+        acc +
+        Math.max(
+          0,
+          Math.round((new Date(i.end_time).getTime() - new Date(i.start_time).getTime()) / 60000)
+        )
+      );
+    }, 0) ?? 0;
+  const freeMinutes = schedule?.free_slots.reduce((acc, s) => acc + s.duration_minutes, 0) ?? 0;
+  const completedCount =
+    schedule?.items.filter((i) => i.occurrence_status === "completed").length ?? 0;
+  const rate =
+    schedule && schedule.items.length > 0
+      ? Math.round((completedCount / schedule.items.length) * 100)
+      : 0;
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            loadSchedule();
-          }}
-        />
-      }
-    >
-      <View style={styles.dateBar}>
-        <Button title="← Prev" variant="ghost" onPress={() => setDateOffset((d) => d - 1)} />
-        <View style={{ alignItems: "center" }}>
-          <Text style={styles.dateTitle}>{selectedDateStr}</Text>
-          <Text style={styles.dateSub}>
-            Workday {schedule?.workday_start ?? "09:00"} – {schedule?.workday_end ?? "18:00"}
+    <LinearGradient colors={gradients.pageBg} style={{ flex: 1 }}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadSchedule();
+            }}
+          />
+        }
+      >
+        <Text style={[styles.pageTitle, { color: colors.text }]}>Track Your Schedule</Text>
+        <View style={styles.subInfoRow}>
+          <Ionicons name="calendar" size={15} color={colors.primary} />
+          <Text style={[styles.subInfoText, { color: colors.textSecondary }]}>
+            {selectedDateStr} • Workday {schedule?.workday_start ?? "09:00"} –{" "}
+            {schedule?.workday_end ?? "18:00"}
           </Text>
         </View>
-        <Button title="Next →" variant="ghost" onPress={() => setDateOffset((d) => d + 1)} />
-      </View>
 
-      <Button
-        title="Generate Smart Schedule Proposal"
-        onPress={handleGeneratePlan}
-        loading={planning}
-        style={{ marginBottom: 14 }}
-      />
+        <WeekDayStrip selectedOffset={dateOffset} onSelectOffset={setDateOffset} />
 
-      {error ? <ErrorBanner message={error} onRetry={loadSchedule} /> : null}
-
-      {schedule && schedule.conflicts.length > 0 ? (
-        <Card style={styles.conflictCard}>
-          <Text style={styles.conflictTitle}>Schedule Conflicts Detected</Text>
-          {schedule.conflicts.map((c, idx) => (
-            <Text key={idx} style={styles.conflictText}>
-              • {c.message}
+        {/* Colorful 3-Up Bento Stats */}
+        <View style={styles.statsRow}>
+          <View
+            style={[
+              styles.statBox,
+              { backgroundColor: colors.bentoSkyBg, borderColor: colors.border },
+              shadows.card,
+            ]}
+          >
+            <Text style={[styles.statValue, { color: colors.text }]}>
+              {Math.floor(scheduledMinutes / 60)}h {scheduledMinutes % 60}m
             </Text>
-          ))}
-        </Card>
-      ) : null}
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Planned</Text>
+          </View>
+          <View
+            style={[
+              styles.statBox,
+              { backgroundColor: colors.bentoMintBg, borderColor: colors.border },
+              shadows.card,
+            ]}
+          >
+            <Text style={[styles.statValue, { color: colors.text }]}>
+              {Math.floor(freeMinutes / 60)}h {freeMinutes % 60}m
+            </Text>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Free Time</Text>
+          </View>
+          <View
+            style={[
+              styles.statBox,
+              { backgroundColor: colors.bentoPinkBg, borderColor: colors.border },
+              shadows.card,
+            ]}
+          >
+            <Text style={[styles.statValue, { color: colors.primary }]}>{rate}%</Text>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Done Rate</Text>
+          </View>
+        </View>
 
-      {proposals.length > 0 ? (
-        <>
-          <Text style={styles.sectionTitle}>Pending Proposals (Approval Required)</Text>
-          {proposals.map((p) => (
-            <ProposalCard
-              key={p.id}
-              proposal={p}
-              busy={proposalBusy}
-              onApprove={handleApprove}
-              onReject={handleReject}
-            />
-          ))}
-        </>
-      ) : null}
-
-      <Text style={styles.sectionTitle}>Scheduled Timeline</Text>
-      {schedule && schedule.items.length > 0 ? (
-        schedule.items.map((item) => {
-          const pCol = PriorityColors[item.priority] ?? PriorityColors.medium;
-          const sCol = StatusColors[item.occurrence_status] ?? StatusColors.planned;
-          return (
-            <Card key={item.schedule_item_id}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.itemTime}>
-                  {formatClock(item.start_time)} – {formatClock(item.end_time)}
-                </Text>
-                <Badge label={item.occurrence_status.replace("_", " ")} bg={sCol.bg} color={sCol.text} />
-              </View>
-              <Text style={styles.itemTitle}>{item.task_title}</Text>
-              <View style={styles.badgeRow}>
-                <Badge label={item.priority} bg={pCol.bg} color={pCol.text} />
-                <Badge label={item.category} />
-                {item.is_locked ? <Badge label="Fixed" /> : null}
-              </View>
-              <View style={styles.actionRow}>
-                <Button
-                  title="Check-in"
-                  variant="primary"
-                  onPress={() => router.push(`/checkin/${item.occurrence_id}`)}
-                  style={{ flex: 1 }}
-                />
-                {!item.is_locked ? (
-                  <Button
-                    title="Find Alt Slot"
-                    variant="secondary"
-                    onPress={() => handleReschedule(item.occurrence_id)}
-                    disabled={proposalBusy}
-                    style={{ flex: 1 }}
-                  />
-                ) : null}
-              </View>
-            </Card>
-          );
-        })
-      ) : (
-        <EmptyView
-          title="No tasks scheduled for this day"
-          subtitle="Tap 'Generate Smart Schedule Proposal' to place your pending tasks into available slots."
+        <Button
+          title="✨ Generate Smart Schedule Proposal"
+          variant="primary"
+          onPress={handleGeneratePlan}
+          loading={planning}
+          style={{ marginBottom: 16 }}
         />
-      )}
 
-      {schedule && schedule.free_slots.length > 0 ? (
-        <>
-          <Text style={styles.sectionTitle}>Available Free Slots</Text>
-          {schedule.free_slots.map((slot, idx) => (
-            <Card key={idx} style={styles.freeSlotCard}>
-              <Text style={styles.freeSlotText}>
-                {formatClock(slot.start_time)} – {formatClock(slot.end_time)} ({slot.duration_minutes}{" "}
-                min open)
+        {error ? <ErrorBanner message={error} onRetry={loadSchedule} /> : null}
+
+        {schedule && schedule.conflicts.length > 0 ? (
+          <Card style={{ backgroundColor: colors.dangerBg, borderColor: colors.coral }}>
+            <Text style={[styles.conflictTitle, { color: colors.danger }]}>
+              ⚠️ Schedule Conflicts Detected
+            </Text>
+            {schedule.conflicts.map((c, idx) => (
+              <Text key={idx} style={[styles.conflictText, { color: colors.danger }]}>
+                • {c.message}
               </Text>
-            </Card>
-          ))}
-        </>
-      ) : null}
-    </ScrollView>
+            ))}
+          </Card>
+        ) : null}
+
+        {proposals.length > 0 ? (
+          <>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Pending Proposals</Text>
+            {proposals.map((p) => (
+              <ProposalCard
+                key={p.id}
+                proposal={p}
+                busy={proposalBusy}
+                onApprove={handleApprove}
+                onReject={handleReject}
+              />
+            ))}
+          </>
+        ) : null}
+
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Daily Timeline</Text>
+        {schedule && schedule.items.length > 0 ? (
+          schedule.items.map((item) => {
+            const pCol = priorityColors[item.priority] ?? priorityColors.medium;
+            const sCol = statusColors[item.occurrence_status] ?? statusColors.planned;
+            const catCol = categoryColors[item.category] ?? {
+              bg: colors.surfaceSubtle,
+              text: colors.textSecondary,
+            };
+            return (
+              <View
+                key={item.schedule_item_id}
+                style={[
+                  styles.timelineCard,
+                  { backgroundColor: pCol.cardBg, borderColor: colors.border },
+                  shadows.card,
+                ]}
+              >
+                <View style={[styles.leftBar, { backgroundColor: pCol.strip }]} />
+                <View style={{ flex: 1 }}>
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.itemTime, { color: colors.primaryDark }]}>
+                      {formatClock(item.start_time)} – {formatClock(item.end_time)}
+                    </Text>
+                    <Badge
+                      label={item.occurrence_status.replace("_", " ")}
+                      bg={sCol.bg}
+                      color={sCol.text}
+                    />
+                  </View>
+                  <Text style={[styles.itemTitle, { color: colors.text }]}>{item.task_title}</Text>
+                  <View style={styles.badgeRow}>
+                    <Badge label={item.priority} bg={pCol.bg} color={pCol.text} />
+                    <Badge label={item.category} bg={catCol.bg} color={catCol.text} />
+                    {item.is_locked ? <Badge label="Fixed" /> : null}
+                  </View>
+                  <View style={styles.actionRow}>
+                    <Button
+                      title="Check-in"
+                      variant="mint"
+                      onPress={() => router.push(`/checkin/${item.occurrence_id}`)}
+                      style={{ flex: 1 }}
+                    />
+                    {!item.is_locked ? (
+                      <Button
+                        title="Alt Slot"
+                        variant="amber"
+                        onPress={() => handleReschedule(item.occurrence_id)}
+                        disabled={proposalBusy}
+                        style={{ flex: 1 }}
+                      />
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+            );
+          })
+        ) : (
+          <EmptyView
+            title="No tasks scheduled for this day"
+            subtitle="Tap 'Generate Smart Schedule Proposal' to let the deterministic engine place your pending tasks."
+          />
+        )}
+
+        {schedule && schedule.free_slots.length > 0 ? (
+          <>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Open Free Slots</Text>
+            <View style={styles.freeGrid}>
+              {schedule.free_slots.map((slot, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  onPress={handleGeneratePlan}
+                  style={[
+                    styles.freeSlotPill,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                    shadows.card,
+                  ]}
+                >
+                  <Ionicons name="sparkles" size={15} color={colors.mint} />
+                  <Text style={[styles.freeSlotText, { color: colors.textSecondary }]}>
+                    {formatClock(slot.start_time)} – {formatClock(slot.end_time)} (
+                    {slot.duration_minutes}m)
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </>
+        ) : null}
+      </ScrollView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  dateBar: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
+  scrollContent: {
+    padding: 18,
+    paddingTop: 48,
+    paddingBottom: 108,
+    maxWidth: 640,
+    width: "100%",
+    alignSelf: "center",
   },
-  dateTitle: { fontSize: 16, fontWeight: "800", color: Colors.text },
-  dateSub: { fontSize: 12, color: Colors.textMuted },
-  sectionTitle: { fontSize: 16, fontWeight: "800", color: Colors.text, marginBottom: 8, marginTop: 6 },
-  conflictCard: { backgroundColor: Colors.dangerBg, borderColor: "#FECACA" },
-  conflictTitle: { fontSize: 14, fontWeight: "800", color: Colors.danger, marginBottom: 4 },
-  conflictText: { fontSize: 13, color: Colors.danger },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  itemTime: { fontSize: 13, fontWeight: "700", color: Colors.primary },
-  itemTitle: { fontSize: 16, fontWeight: "700", color: Colors.text, marginTop: 4 },
-  badgeRow: { flexDirection: "row", gap: 6, marginTop: 8 },
+  pageTitle: { fontSize: 26, fontWeight: "900" },
+  subInfoRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4, marginBottom: 14 },
+  subInfoText: { fontSize: 13, fontWeight: "600" },
+  statsRow: { flexDirection: "row", gap: 10, marginBottom: 14 },
+  statBox: {
+    flex: 1,
+    borderRadius: 20,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    alignItems: "center",
+    borderWidth: 1,
+  },
+  statValue: { fontSize: 16, fontWeight: "900" },
+  statLabel: { fontSize: 11, fontWeight: "800", marginTop: 3 },
+  sectionTitle: { fontSize: 17, fontWeight: "900", marginBottom: 10, marginTop: 6 },
+  conflictTitle: { fontSize: 14, fontWeight: "800", marginBottom: 4 },
+  conflictText: { fontSize: 13 },
+  timelineCard: {
+    flexDirection: "row",
+    borderRadius: 24,
+    padding: 15,
+    marginBottom: 12,
+    gap: 12,
+    borderWidth: 1,
+  },
+  leftBar: { width: 5, borderRadius: 4 },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  itemTime: { fontSize: 13, fontWeight: "800" },
+  itemTitle: { fontSize: 16, fontWeight: "800", marginTop: 4 },
+  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   actionRow: { flexDirection: "row", gap: 8, marginTop: 12 },
-  freeSlotCard: { backgroundColor: Colors.surfaceSubtle, paddingVertical: 10 },
-  freeSlotText: { fontSize: 13, color: Colors.textSecondary, fontWeight: "600" },
+  freeGrid: { gap: 8 },
+  freeSlotPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 18,
+    padding: 13,
+    borderWidth: 1,
+  },
+  freeSlotText: { fontSize: 13, fontWeight: "700" },
 });

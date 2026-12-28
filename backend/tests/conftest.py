@@ -11,6 +11,7 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["USE_IN_MEMORY_BROKER"] = "true"
 os.environ["AI_PROVIDER_MODE"] = "mock"
 os.environ["PUSH_PROVIDER_MODE"] = "mock"
+os.environ["EMAIL_PROVIDER_MODE"] = "mock"
 os.environ["CALENDAR_PROVIDER_MODE"] = "mock"
 os.environ["RATE_LIMIT_ENABLED"] = "true"
 

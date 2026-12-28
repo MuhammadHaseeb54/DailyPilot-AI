@@ -16,6 +16,8 @@ export interface UserPreferences {
   quiet_hours_start: string;
   quiet_hours_end: string;
   notifications_enabled: boolean;
+  email_reminders_enabled: boolean;
+  default_reminder_channel: "push" | "local" | "email" | "both";
   default_reminder_offset_minutes: number;
   checkin_grace_minutes: number;
   no_response_policy: "mark_no_response" | "mark_missed";

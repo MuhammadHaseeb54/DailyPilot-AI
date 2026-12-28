@@ -228,10 +228,15 @@ def create_task(db: Session, user: User, payload: TaskCreate) -> TaskOut:
     if payload.create_default_reminder and created_occurrences:
         try:
             from app.modules.reminders.service import create_reminder_for_occurrence
+            from app.modules.users.service import get_or_create_preferences
 
-            offset = payload.reminder_offset_minutes
-            if offset is None:
-                offset = user.preferences.default_reminder_offset_minutes if user.preferences else 15
+            prefs = get_or_create_preferences(db, user)
+            offset = (
+                payload.reminder_offset_minutes
+                if payload.reminder_offset_minutes is not None
+                else prefs.default_reminder_offset_minutes
+            )
+            channel = payload.reminder_channel or prefs.default_reminder_channel or "both"
             for occ in created_occurrences[:7]:
                 create_reminder_for_occurrence(
                     db,
@@ -239,6 +244,7 @@ def create_task(db: Session, user: User, payload: TaskCreate) -> TaskOut:
                     occurrence=occ,
                     offset_minutes=offset,
                     reminder_type="pre_start",
+                    channel=channel,
                     commit=False,
                 )
         except ImportError:

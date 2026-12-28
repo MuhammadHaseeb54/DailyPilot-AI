@@ -51,6 +51,18 @@ class Settings(BaseSettings):
     PUSH_PROVIDER_MODE: Literal["mock", "expo"] = "mock"
     EXPO_PUSH_ACCESS_TOKEN: str = ""
 
+    # Email Reminders (SMTP, Resend HTTPS API, Brevo HTTPS API, or mockable local adapter)
+    EMAIL_PROVIDER_MODE: Literal["mock", "smtp", "resend", "brevo"] = "mock"
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_USE_TLS: bool = True
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_FROM_NAME: str = "DayPilot AI"
+    RESEND_API_KEY: str = ""
+    BREVO_API_KEY: str = ""
+
     # Optional Calendar Sync
     CALENDAR_PROVIDER_MODE: Literal["mock", "google"] = "mock"
     GOOGLE_CLIENT_ID: str = ""

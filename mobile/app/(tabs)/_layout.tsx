@@ -1,23 +1,40 @@
 import React from "react";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { Tabs } from "expo-router";
+import { StyleSheet, View } from "react-native";
 
-import { Colors } from "../../src/theme/colors";
+import { useTheme } from "../../src/context/ThemeContext";
 
 export default function TabsLayout() {
+  const { colors, gradients, shadows } = useTheme();
+
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.textMuted,
-        headerStyle: { backgroundColor: Colors.surface },
-        headerTintColor: Colors.text,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
+        headerShown: false,
+        tabBarShowLabel: true,
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: "800",
+          marginBottom: 4,
+        },
         tabBarStyle: {
-          backgroundColor: Colors.surface,
-          borderTopColor: Colors.border,
-          height: 62,
+          position: "absolute",
+          left: 16,
+          right: 16,
+          bottom: 14,
+          height: 68,
+          borderRadius: 30,
+          backgroundColor: colors.surface,
+          borderTopWidth: 0,
+          borderWidth: 1.2,
+          borderColor: colors.border,
+          paddingTop: 6,
           paddingBottom: 6,
-          paddingTop: 4,
+          ...shadows.floatingDock,
         },
       }}
     >
@@ -25,15 +42,36 @@ export default function TabsLayout() {
         name="home"
         options={{
           title: "Home",
-          tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" color={color} size={size} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? "home" : "home-outline"} color={color} size={22} />
+          ),
         }}
       />
       <Tabs.Screen
         name="tasks"
         options={{
           title: "Tasks",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="checkbox-outline" color={color} size={size} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? "checkbox" : "checkbox-outline"} color={color} size={22} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="assistant"
+        options={{
+          title: "Ask AI",
+          tabBarLabel: () => null,
+          tabBarIcon: () => (
+            <View style={styles.orbContainer}>
+              <LinearGradient
+                colors={gradients.aiOrb}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[styles.centerOrb, { borderColor: colors.surface }, shadows.orb]}
+              >
+                <Ionicons name="sparkles" color="#FFFFFF" size={24} />
+              </LinearGradient>
+            </View>
           ),
         }}
       />
@@ -41,17 +79,8 @@ export default function TabsLayout() {
         name="schedule"
         options={{
           title: "Schedule",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calendar-outline" color={color} size={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="assistant"
-        options={{
-          title: "AI Assistant",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="sparkles-outline" color={color} size={size} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? "calendar" : "calendar-outline"} color={color} size={22} />
           ),
         }}
       />
@@ -59,11 +88,31 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-circle-outline" color={color} size={size} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "person-circle" : "person-circle-outline"}
+              color={color}
+              size={24}
+            />
           ),
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  orbContainer: {
+    top: -12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  centerOrb: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 4,
+  },
+});

@@ -1,5 +1,6 @@
+import asyncio
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,10 +16,29 @@ from app.core.exceptions import (
     validation_exception_handler,
 )
 from app.core.logging import configure_logging, get_logger, metrics
-from app.database.session import engine
+from app.database.session import SessionLocal, engine
 
 configure_logging()
 logger = get_logger("daypilot.api")
+
+
+async def _local_reminder_loop() -> None:
+    """In local dev (without Celery Beat), dispatch due push/email reminders every 60 seconds."""
+    from app.modules.reminders.service import dispatch_due_notification_jobs
+
+    while True:
+        await asyncio.sleep(60)
+        try:
+            db = SessionLocal()
+            try:
+                dispatch_due_notification_jobs(db)
+            finally:
+                db.close()
+        except Exception as exc:
+            logger.warning(
+                "Local reminder loop iteration error",
+                extra={"extra_fields": {"error": str(exc)}},
+            )
 
 
 @asynccontextmanager
@@ -28,7 +48,14 @@ async def lifespan(_: FastAPI):
         "Starting DayPilot AI backend",
         extra={"extra_fields": {"environment": settings.ENVIRONMENT, "version": settings.APP_VERSION}},
     )
+    bg_task = None
+    if settings.USE_IN_MEMORY_BROKER and settings.ENVIRONMENT != "test":
+        bg_task = asyncio.create_task(_local_reminder_loop())
     yield
+    if bg_task is not None:
+        bg_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await bg_task
     logger.info("Shutting down DayPilot AI backend")
 
 
@@ -95,6 +122,7 @@ def create_app() -> FastAPI:
             "broker_mode": "in_memory" if settings.USE_IN_MEMORY_BROKER else "redis",
             "ai_mode": settings.AI_PROVIDER_MODE,
             "push_mode": settings.PUSH_PROVIDER_MODE,
+            "email_mode": settings.EMAIL_PROVIDER_MODE,
         }
 
     @app.get("/health/metrics", tags=["Operations"])

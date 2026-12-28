@@ -1,4 +1,5 @@
 import React from "react";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -7,12 +8,12 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import { Colors } from "../theme/colors";
+import { useTheme } from "../context/ThemeContext";
 
 interface ButtonProps {
   title: string;
   onPress: () => void;
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: "primary" | "coral" | "mint" | "amber" | "secondary" | "danger" | "ghost";
   loading?: boolean;
   disabled?: boolean;
   style?: ViewStyle;
@@ -26,28 +27,68 @@ export function Button({
   disabled = false,
   style,
 }: ButtonProps) {
+  const { colors, gradients, shadows } = useTheme();
   const isDisabled = disabled || loading;
+
+  if (variant === "primary" || variant === "coral" || variant === "mint" || variant === "amber") {
+    const gradient =
+      variant === "coral"
+        ? gradients.coralCta
+        : variant === "mint"
+        ? gradients.mintCta
+        : variant === "amber"
+        ? gradients.amberTimer
+        : gradients.primaryButton;
+    const textColor = variant === "mint" ? "#0B2922" : "#FFFFFF";
+
+    return (
+      <TouchableOpacity
+        accessibilityRole="button"
+        activeOpacity={0.85}
+        onPress={onPress}
+        disabled={isDisabled}
+        style={[styles.wrapper, shadows.card, isDisabled && styles.disabled, style]}
+      >
+        <LinearGradient
+          colors={gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.gradientInner}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color={textColor} />
+          ) : (
+            <Text style={[styles.label, { color: textColor }]}>{title}</Text>
+          )}
+        </LinearGradient>
+      </TouchableOpacity>
+    );
+  }
+
   const bg =
-    variant === "primary"
-      ? Colors.primary
-      : variant === "danger"
-      ? Colors.danger
+    variant === "danger"
+      ? colors.danger
       : variant === "secondary"
-      ? Colors.surfaceSubtle
-      : "transparent";
+      ? colors.primaryLight
+      : colors.surface;
 
   const textColor =
-    variant === "primary" || variant === "danger" ? "#FFFFFF" : Colors.text;
+    variant === "danger"
+      ? "#FFFFFF"
+      : variant === "secondary"
+      ? colors.primaryDark
+      : colors.text;
 
   return (
     <TouchableOpacity
       accessibilityRole="button"
+      activeOpacity={0.8}
       onPress={onPress}
       disabled={isDisabled}
       style={[
-        styles.button,
+        styles.solidButton,
         { backgroundColor: bg },
-        variant === "ghost" && styles.ghost,
+        variant === "ghost" && { borderWidth: 1.5, borderColor: colors.borderStrong },
         isDisabled && styles.disabled,
         style,
       ]}
@@ -62,23 +103,23 @@ export function Button({
 }
 
 const styles = StyleSheet.create({
-  button: {
+  wrapper: { borderRadius: 999, overflow: "hidden" },
+  gradientInner: {
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 46,
+    borderRadius: 999,
+  },
+  solidButton: {
     paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    paddingHorizontal: 18,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
     minHeight: 44,
   },
-  ghost: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  disabled: {
-    opacity: 0.55,
-  },
-  label: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
+  disabled: { opacity: 0.55 },
+  label: { fontSize: 15, fontWeight: "800", letterSpacing: 0.2 },
 });

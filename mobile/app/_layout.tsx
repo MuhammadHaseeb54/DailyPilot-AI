@@ -3,26 +3,39 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
 import { AuthProvider } from "../src/context/AuthContext";
-import { Colors } from "../src/theme/colors";
+import { ThemeProvider, useTheme } from "../src/context/ThemeContext";
 
-export default function RootLayout() {
+function ThemedStack() {
+  const { colors, isDark } = useTheme();
   return (
-    <AuthProvider>
-      <StatusBar style="dark" />
+    <>
+      <StatusBar style={isDark ? "light" : "dark"} />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: Colors.surface },
-          headerTintColor: Colors.text,
-          contentStyle: { backgroundColor: Colors.background },
+          headerStyle: { backgroundColor: colors.backgroundWarm },
+          headerShadowVisible: false,
+          headerTintColor: colors.text,
+          headerTitleStyle: { fontWeight: "800", fontSize: 17 },
+          contentStyle: { backgroundColor: colors.background },
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="register" options={{ title: "Create Account" }} />
+        <Stack.Screen name="register" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="analytics" options={{ title: "Productivity Analytics" }} />
-        <Stack.Screen name="checkin/[occurrenceId]" options={{ title: "Task Check-in" }} />
+        <Stack.Screen name="analytics" options={{ title: "Your Insights" }} />
+        <Stack.Screen name="checkin/[occurrenceId]" options={{ title: "Daily Check-in" }} />
       </Stack>
-    </AuthProvider>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <ThemedStack />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }

@@ -98,6 +98,7 @@ export const daypilotApi = {
     recurrence?: RecurrenceRule;
     create_default_reminder?: boolean;
     reminder_offset_minutes?: number;
+    reminder_channel?: "push" | "local" | "email" | "both";
   }) {
     return apiClient.request<TaskItem>("/tasks", {
       method: "POST",
@@ -197,8 +198,19 @@ export const daypilotApi = {
     occurrence_id: string;
     reminder_type?: "pre_start" | "start" | "followup_checkin" | "custom";
     offset_minutes?: number;
+    channel?: "push" | "local" | "email" | "both";
   }) {
     return apiClient.request("/reminders", { method: "POST", body: payload });
+  },
+
+  sendTestReminderEmail() {
+    return apiClient.request<{
+      success: boolean;
+      mode: string;
+      recipient_email: string;
+      provider_message_id?: string | null;
+      message: string;
+    }>("/reminders/test-email", { method: "POST" });
   },
 
   snoozeReminder(reminderId: string, snoozeMinutes = 10) {

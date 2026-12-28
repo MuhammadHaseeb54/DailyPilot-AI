@@ -77,6 +77,7 @@ class TaskCreate(BaseModel):
     recurrence: RecurrenceRuleIn | None = None
     create_default_reminder: bool = False
     reminder_offset_minutes: int | None = Field(default=None, ge=0, le=1440)
+    reminder_channel: Literal["push", "local", "email", "both"] | None = None
 
     @model_validator(mode="after")
     def validate_times(self):

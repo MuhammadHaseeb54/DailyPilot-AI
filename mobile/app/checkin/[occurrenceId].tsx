@@ -1,21 +1,16 @@
 import React, { useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
 import { ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 
 import { Button } from "../../src/components/Button";
 import { Card } from "../../src/components/Card";
+import { PilotMascot } from "../../src/components/PilotMascot";
 import { ProposalCard } from "../../src/components/ProposalCard";
 import { ErrorBanner } from "../../src/components/StateViews";
+import { useTheme } from "../../src/context/ThemeContext";
 import { daypilotApi } from "../../src/services/daypilotApi";
-import { Colors } from "../../src/theme/colors";
 import type { ScheduleProposal } from "../../src/types/api";
-
-const OUTCOMES = [
-  { key: "completed", label: "Completed" },
-  { key: "partially_completed", label: "Partially Completed" },
-  { key: "missed", label: "Missed" },
-  { key: "skipped", label: "Skipped" },
-] as const;
 
 const REASONS = [
   { code: "unexpected_commitment", label: "Unexpected commitment" },
@@ -29,7 +24,10 @@ const REASONS = [
 
 export default function CheckInScreen() {
   const { occurrenceId } = useLocalSearchParams<{ occurrenceId: string }>();
-  const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number]["key"]>("completed");
+  const { colors, gradients, shadows } = useTheme();
+  const [outcome, setOutcome] = useState<"completed" | "partially_completed" | "missed" | "skipped">(
+    "completed"
+  );
   const [reasonCode, setReasonCode] = useState("unexpected_commitment");
   const [note, setNote] = useState("");
   const [requestReschedule, setRequestReschedule] = useState(true);
@@ -38,6 +36,19 @@ export default function CheckInScreen() {
   const [proposalBusy, setProposalBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+
+  const outcomes = [
+    { key: "completed", label: "Completed", emoji: "🎉", bg: colors.bentoMintBg, text: colors.mintDark },
+    {
+      key: "partially_completed",
+      label: "Partially Done",
+      emoji: "🌤️",
+      bg: colors.bentoAmberBg,
+      text: colors.warning,
+    },
+    { key: "missed", label: "Missed", emoji: "🌧️", bg: colors.bentoCoralBg, text: colors.danger },
+    { key: "skipped", label: "Skipped", emoji: "⏭️", bg: colors.surfaceSubtle, text: colors.textSecondary },
+  ] as const;
 
   const needsReason = outcome === "missed" || outcome === "partially_completed";
 
@@ -56,8 +67,6 @@ export default function CheckInScreen() {
       setSubmitted(true);
       if (res.reschedule_proposal) {
         setProposal(res.reschedule_proposal);
-      } else {
-        router.back();
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to submit check-in.");
@@ -90,125 +99,205 @@ export default function CheckInScreen() {
     }
   };
 
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-      {error ? <ErrorBanner message={error} /> : null}
-
-      <Card>
-        <Text style={styles.title}>How did this scheduled task go?</Text>
-        <Text style={styles.subtitle}>
-          Honest check-ins power accurate productivity analytics and adaptive recovery plans.
+  if (submitted && outcome === "completed") {
+    return (
+      <LinearGradient colors={gradients.warmCelebrate} style={styles.celebrateWrap}>
+        <PilotMascot mood="celebrate" size={160} />
+        <View style={[styles.xpBadge, { backgroundColor: colors.surface }, shadows.card]}>
+          <Text style={[styles.xpText, { color: colors.amber }]}>⭐ +50 pts</Text>
+        </View>
+        <Text style={[styles.celebrateTitle, { color: colors.text }]}>
+          Great job! You crushed{"\n"}today&apos;s task 🎉
         </Text>
+        <Text style={[styles.celebrateSub, { color: colors.textSecondary }]}>
+          Your completion history and weekly productivity score have been updated.
+        </Text>
+        <Button
+          title="Done"
+          variant="primary"
+          onPress={() => router.replace("/(tabs)/home")}
+          style={{ width: "100%", maxWidth: 320, marginTop: 24 }}
+        />
+      </LinearGradient>
+    );
+  }
 
-        <View style={styles.optionGrid}>
-          {OUTCOMES.map((opt) => (
-            <TouchableOpacity
-              key={opt.key}
-              onPress={() => setOutcome(opt.key)}
-              style={[styles.optionCard, outcome === opt.key && styles.optionCardActive]}
-            >
-              <Text style={[styles.optionText, outcome === opt.key && styles.optionTextActive]}>
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+  return (
+    <LinearGradient colors={gradients.pageBg} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {error ? <ErrorBanner message={error} /> : null}
+
+        <View style={styles.mascotHero}>
+          <PilotMascot
+            mood={outcome === "completed" ? "celebrate" : outcome === "missed" ? "encouraging" : "calm"}
+            size={104}
+          />
+          <Text style={[styles.heroTitle, { color: colors.text }]}>How did this task go?</Text>
+          <Text style={[styles.heroSub, { color: colors.textSecondary }]}>
+            Honest check-ins help DayPilot adapt your schedule and boost consistency.
+          </Text>
         </View>
 
-        {needsReason ? (
-          <>
-            <Text style={styles.label}>Why was this task not fully completed?</Text>
-            <View style={styles.chipWrap}>
-              {REASONS.map((r) => (
+        <Card>
+          <View style={styles.optionGrid}>
+            {outcomes.map((opt) => {
+              const active = outcome === opt.key;
+              return (
                 <TouchableOpacity
-                  key={r.code}
-                  onPress={() => setReasonCode(r.code)}
-                  style={[styles.chip, reasonCode === r.code && styles.chipActive]}
+                  key={opt.key}
+                  onPress={() => setOutcome(opt.key)}
+                  style={[
+                    styles.optionCard,
+                    { backgroundColor: active ? colors.primary : opt.bg },
+                  ]}
                 >
-                  <Text style={[styles.chipText, reasonCode === r.code && styles.chipTextActive]}>
-                    {r.label}
+                  <Text style={styles.optionEmoji}>{opt.emoji}</Text>
+                  <Text style={[styles.optionText, { color: active ? "#FFFFFF" : opt.text }]}>
+                    {opt.label}
                   </Text>
                 </TouchableOpacity>
-              ))}
-            </View>
+              );
+            })}
+          </View>
 
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Generate validated reschedule proposal</Text>
-              <Switch value={requestReschedule} onValueChange={setRequestReschedule} />
-            </View>
-          </>
+          {needsReason ? (
+            <>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Why wasn&apos;t it fully completed?
+              </Text>
+              <View style={styles.chipWrap}>
+                {REASONS.map((r) => (
+                  <TouchableOpacity
+                    key={r.code}
+                    onPress={() => setReasonCode(r.code)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor:
+                          reasonCode === r.code ? colors.primary : colors.surfaceSubtle,
+                        borderColor: reasonCode === r.code ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: reasonCode === r.code ? "#FFFFFF" : colors.textSecondary },
+                      ]}
+                    >
+                      {r.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={styles.switchRow}>
+                <Text style={[styles.switchLabel, { color: colors.text }]}>
+                  Generate validated reschedule proposal
+                </Text>
+                <Switch
+                  value={requestReschedule}
+                  onValueChange={setRequestReschedule}
+                  trackColor={{ true: colors.primary, false: colors.borderStrong }}
+                />
+              </View>
+            </>
+          ) : null}
+
+          <Text style={[styles.label, { color: colors.textSecondary }]}>
+            Optional Reflection Note
+          </Text>
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            placeholder="Add any context for future planning..."
+            placeholderTextColor={colors.textMuted}
+            multiline
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                color: colors.text,
+              },
+            ]}
+          />
+
+          <Button
+            title={submitted ? "Check-in Recorded" : "Submit Check-in"}
+            variant="primary"
+            onPress={handleSubmit}
+            loading={submitting}
+            disabled={submitted}
+            style={{ marginTop: 18 }}
+          />
+          {submitted && !proposal ? (
+            <Button
+              title="Back to Home"
+              variant="secondary"
+              onPress={() => router.replace("/(tabs)/home")}
+              style={{ marginTop: 10 }}
+            />
+          ) : null}
+        </Card>
+
+        {proposal ? (
+          <ProposalCard
+            proposal={proposal}
+            busy={proposalBusy}
+            onApprove={handleApprove}
+            onReject={handleReject}
+          />
         ) : null}
-
-        <Text style={styles.label}>Optional Reflection Note</Text>
-        <TextInput
-          value={note}
-          onChangeText={setNote}
-          placeholder="Add any context for future planning..."
-          multiline
-          style={styles.input}
-        />
-
-        <Button
-          title={submitted ? "Check-in Recorded" : "Submit Check-in"}
-          onPress={handleSubmit}
-          loading={submitting}
-          disabled={submitted}
-          style={{ marginTop: 16 }}
-        />
-      </Card>
-
-      {proposal ? (
-        <ProposalCard
-          proposal={proposal}
-          busy={proposalBusy}
-          onApprove={handleApprove}
-          onReject={handleReject}
-        />
-      ) : null}
-    </ScrollView>
+      </ScrollView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  title: { fontSize: 18, fontWeight: "800", color: Colors.text },
-  subtitle: { fontSize: 13, color: Colors.textSecondary, marginTop: 4, marginBottom: 14 },
-  optionGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  optionCard: {
-    width: "48%",
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surfaceSubtle,
-    alignItems: "center",
+  scrollContent: {
+    padding: 18,
+    paddingBottom: 44,
+    maxWidth: 640,
+    width: "100%",
+    alignSelf: "center",
   },
-  optionCardActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  optionText: { fontSize: 13, fontWeight: "700", color: Colors.text },
-  optionTextActive: { color: "#FFFFFF" },
-  label: { fontSize: 13, fontWeight: "700", color: Colors.textSecondary, marginTop: 14, marginBottom: 6 },
+  mascotHero: { alignItems: "center", marginBottom: 14 },
+  heroTitle: { fontSize: 22, fontWeight: "900", marginTop: 4 },
+  heroSub: { fontSize: 13, textAlign: "center", marginTop: 4 },
+  optionGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  optionCard: { width: "48%", padding: 14, borderRadius: 20, alignItems: "center", gap: 4 },
+  optionEmoji: { fontSize: 22 },
+  optionText: { fontSize: 13, fontWeight: "800" },
+  label: {
+    fontSize: 12,
+    fontWeight: "800",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+    marginTop: 16,
+    marginBottom: 8,
+  },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: Colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: Colors.border,
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
+  chipText: { fontSize: 12, fontWeight: "700" },
+  switchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 14,
   },
-  chipActive: { backgroundColor: Colors.primaryLight, borderColor: Colors.primary },
-  chipText: { fontSize: 12, color: Colors.textSecondary, fontWeight: "600" },
-  chipTextActive: { color: Colors.primaryDark, fontWeight: "700" },
-  switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 14 },
-  switchLabel: { flex: 1, fontSize: 14, color: Colors.text },
+  switchLabel: { flex: 1, fontSize: 14, fontWeight: "600" },
   input: {
-    backgroundColor: Colors.surfaceSubtle,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: Colors.border,
     padding: 12,
-    minHeight: 72,
+    minHeight: 74,
     textAlignVertical: "top",
     fontSize: 14,
-    color: Colors.text,
   },
+  celebrateWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28 },
+  xpBadge: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 999, marginTop: 12 },
+  xpText: { fontSize: 18, fontWeight: "900" },
+  celebrateTitle: { fontSize: 26, fontWeight: "900", textAlign: "center", marginTop: 16, lineHeight: 33 },
+  celebrateSub: { fontSize: 14, textAlign: "center", marginTop: 8, maxWidth: 320 },
 });

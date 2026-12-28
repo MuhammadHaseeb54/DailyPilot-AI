@@ -8,6 +8,10 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.audit import record_audit_event
 from app.core.exceptions import AppError
 from app.database.models import NotificationJob, ReminderRule, TaskOccurrence, User, UserPreference
+from app.modules.reminders.email_adapter import (
+    build_reminder_email_html,
+    get_email_adapter,
+)
 from app.modules.reminders.push_adapter import get_push_adapter
 from app.modules.reminders.schemas import (
     NotificationJobOut,
@@ -15,6 +19,7 @@ from app.modules.reminders.schemas import (
     ReminderOut,
     ReminderUpdate,
     SnoozeRequest,
+    TestEmailReminderOut,
 )
 from app.modules.users.service import get_or_create_preferences
 
@@ -67,15 +72,30 @@ def _compute_reminder_time(occ: TaskOccurrence, reminder_type: str, offset_minut
 
 
 def _build_notification_payload(
-    user: User, prefs: UserPreference, occ: TaskOccurrence, reminder_type: str
+    user: User,
+    prefs: UserPreference,
+    occ: TaskOccurrence,
+    reminder_type: str,
+    channel: str = "both",
 ) -> dict:
     task_title = occ.task.title if occ.task else "Scheduled task"
+    tz = ZoneInfo(user.timezone or "UTC")
+    start_local = occ.scheduled_start.astimezone(tz).strftime("%Y-%m-%d %H:%M")
+    end_local = occ.scheduled_end.astimezone(tz).strftime("%H:%M")
+    window_str = f"{start_local} – {end_local} ({user.timezone or 'UTC'})"
+
     if reminder_type == "followup_checkin":
         title = "DayPilot AI — Task Check-in"
         body = (
             "A scheduled task window has ended. Confirm whether you completed it."
             if prefs.generic_lockscreen_notifications
             else f"Your session '{task_title}' has ended. Were you able to complete it?"
+        )
+        email_subject = f"DayPilot AI Check-in: {task_title}"
+        email_text = (
+            f"Hi {user.display_name},\n\n"
+            f"Your scheduled task '{task_title}' ({window_str}) has ended.\n"
+            "Open DayPilot AI to confirm whether you completed it or reschedule.\n"
         )
     else:
         title = "DayPilot AI — Upcoming Task"
@@ -84,9 +104,21 @@ def _build_notification_payload(
             if prefs.generic_lockscreen_notifications
             else f"Upcoming: '{task_title}' starts soon."
         )
+        email_subject = f"DayPilot AI Reminder: {task_title}"
+        email_text = (
+            f"Hi {user.display_name},\n\n"
+            f"Reminder for your upcoming task '{task_title}' scheduled at {window_str}.\n"
+            "Stay focused with DayPilot AI!\n"
+        )
     return {
         "title": title,
         "body": body,
+        "task_title": task_title,
+        "scheduled_window": window_str,
+        "email_subject": email_subject,
+        "email_text": email_text,
+        "recipient_email": user.email,
+        "channel": channel,
         "occurrence_id": occ.id,
         "task_id": occ.task_id,
         "reminder_type": reminder_type,
@@ -121,7 +153,7 @@ def _create_or_get_job(
         idempotency_key=idempotency_key,
         scheduled_for=adjusted_time,
         status=job_status,
-        payload=_build_notification_payload(user, prefs, occ, rule.reminder_type),
+        payload=_build_notification_payload(user, prefs, occ, rule.reminder_type, rule.channel),
     )
     db.add(job)
     db.flush()
@@ -139,6 +171,23 @@ def create_reminder_for_occurrence(
     commit: bool = True,
 ) -> ReminderRule:
     prefs = get_or_create_preferences(db, user)
+    existing_rule = db.scalar(
+        select(ReminderRule).where(
+            and_(
+                ReminderRule.user_id == user.id,
+                ReminderRule.occurrence_id == occurrence.id,
+                ReminderRule.reminder_type == reminder_type,
+                ReminderRule.offset_minutes == offset_minutes,
+                ReminderRule.is_active.is_(True),
+            )
+        )
+    )
+    if existing_rule is not None:
+        existing_rule.channel = channel
+        if commit:
+            db.commit()
+        return existing_rule
+
     rule = ReminderRule(
         user_id=user.id,
         occurrence_id=occurrence.id,
@@ -410,21 +459,27 @@ def recalculate_reminders_for_timezone_change(
 def dispatch_due_notification_jobs(
     db: Session, *, user_id: str | None = None, as_of: datetime | None = None
 ) -> dict[str, int]:
-    """Process due notification jobs with retry logic and quiet-hours checks (TC-06)."""
+    """Process due notification jobs across push and email channels with retries and quiet hours (TC-06)."""
     now = as_of or datetime.now(timezone.utc)
-    stmt = select(NotificationJob).where(
-        and_(
-            NotificationJob.status.in_(["pending", "deferred_quiet_hours"]),
-            NotificationJob.scheduled_for <= now,
+    stmt = (
+        select(NotificationJob)
+        .options(selectinload(NotificationJob.reminder_rule))
+        .where(
+            and_(
+                NotificationJob.status.in_(["pending", "deferred_quiet_hours"]),
+                NotificationJob.scheduled_for <= now,
+            )
         )
     )
     if user_id:
         stmt = stmt.where(NotificationJob.user_id == user_id)
 
     jobs = db.scalars(stmt).all()
-    adapter = get_push_adapter()
+    push_adapter = get_push_adapter()
+    email_adapter = get_email_adapter()
 
     sent = 0
+    emails_sent = 0
     failed = 0
     deferred = 0
     skipped = 0
@@ -438,7 +493,16 @@ def dispatch_due_notification_jobs(
             continue
 
         prefs = get_or_create_preferences(db, user)
-        if not prefs.notifications_enabled:
+        channel = (
+            job.reminder_rule.channel
+            if job.reminder_rule
+            else str((job.payload or {}).get("channel", "push"))
+        )
+
+        wants_push = channel in ("push", "local", "both") and prefs.notifications_enabled
+        wants_email = channel in ("email", "both") and prefs.email_reminders_enabled
+
+        if not wants_push and not wants_email:
             job.status = "cancelled"
             skipped += 1
             continue
@@ -452,27 +516,112 @@ def dispatch_due_notification_jobs(
             continue
 
         job.attempts += 1
-        result = adapter.send(
-            to_token=prefs.expo_push_token,
-            title=str(job.payload.get("title", "DayPilot AI Reminder")),
-            body=str(job.payload.get("body", "Scheduled task reminder")),
-            data=dict(job.payload or {}),
-        )
-        if result.success:
+        errors: list[str] = []
+        message_ids: list[str] = []
+
+        if wants_push:
+            push_res = push_adapter.send(
+                to_token=prefs.expo_push_token,
+                title=str(job.payload.get("title", "DayPilot AI Reminder")),
+                body=str(job.payload.get("body", "Scheduled task reminder")),
+                data=dict(job.payload or {}),
+            )
+            if push_res.success and push_res.provider_message_id:
+                message_ids.append(push_res.provider_message_id)
+            elif not push_res.success:
+                errors.append(f"push: {push_res.error}")
+
+        if wants_email:
+            subject = str(job.payload.get("email_subject") or job.payload.get("title", "DayPilot AI Reminder"))
+            text_body = str(job.payload.get("email_text") or job.payload.get("body", "Scheduled task reminder"))
+            html_body = build_reminder_email_html(
+                display_name=user.display_name,
+                task_title=str(job.payload.get("task_title", "Scheduled Task")),
+                scheduled_window=str(job.payload.get("scheduled_window", "")),
+                reminder_type=str(job.payload.get("reminder_type", "pre_start")),
+            )
+            email_res = email_adapter.send(
+                to_email=user.email,
+                subject=subject,
+                text_body=text_body,
+                html_body=html_body,
+            )
+            if email_res.success:
+                emails_sent += 1
+                if email_res.provider_message_id:
+                    message_ids.append(email_res.provider_message_id)
+            else:
+                errors.append(f"email({user.email}): {email_res.error}")
+
+        if not errors:
             job.status = "sent"
-            job.provider_message_id = result.provider_message_id
+            job.provider_message_id = ",".join(message_ids) if message_ids else "sent"
             job.sent_at = now
             job.last_error = None
             sent += 1
         else:
-            job.last_error = result.error
+            job.last_error = "; ".join(errors)
             if job.attempts >= job.max_attempts:
                 job.status = "failed"
             else:
-                # Exponential backoff retry in 2 * attempts minutes
                 job.scheduled_for = now + timedelta(minutes=2 * job.attempts)
                 job.status = "pending"
             failed += 1
 
     db.commit()
-    return {"sent": sent, "failed": failed, "deferred": deferred, "skipped": skipped}
+    return {
+        "sent": sent,
+        "emails_sent": emails_sent,
+        "failed": failed,
+        "deferred": deferred,
+        "skipped": skipped,
+    }
+
+
+def send_test_reminder_email(db: Session, user: User) -> TestEmailReminderOut:
+    """Send an immediate test reminder email to the logged-in user's registered email address."""
+    email_adapter = get_email_adapter()
+    subject = "DayPilot AI — Test Reminder Email"
+    text_body = (
+        f"Hi {user.display_name},\n\n"
+        f"This is a test reminder from DayPilot AI sent to your login email ({user.email}).\n"
+        "Your email reminders are active and ready!\n"
+    )
+    html_body = build_reminder_email_html(
+        display_name=user.display_name,
+        task_title="Test Reminder — DayPilot AI Connected",
+        scheduled_window=f"Recipient: {user.email} ({user.timezone or 'UTC'})",
+        reminder_type="pre_start",
+    )
+    res = email_adapter.send(
+        to_email=user.email,
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+    )
+    record_audit_event(
+        db,
+        user_id=user.id,
+        event_type="reminder.test_email",
+        entity_type="user",
+        entity_id=user.id,
+        metadata={"mode": res.mode, "success": res.success},
+    )
+    db.commit()
+
+    if res.success:
+        msg = (
+            f"Live reminder email delivered to {user.email} via {res.mode.upper()}!"
+            if res.mode != "mock"
+            else f"Test email queued to {user.email} using local mock adapter. Configure SMTP, Brevo, or Resend in .env for real inbox delivery."
+        )
+    else:
+        msg = f"Failed to send email to {user.email}: {res.error}"
+
+    return TestEmailReminderOut(
+        success=res.success,
+        mode=res.mode,
+        recipient_email=user.email,
+        provider_message_id=res.provider_message_id,
+        message=msg,
+    )

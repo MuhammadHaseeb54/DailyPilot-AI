@@ -574,12 +574,26 @@ def approve_proposal(
             task.scheduled_end = p_end
             affected_occurrences.append(occ)
 
-    # Recalculate reminders for moved/scheduled occurrences if reminders module is available
+    # Recalculate or auto-create default reminders for moved/scheduled occurrences
     try:
-        from app.modules.reminders.service import recalculate_reminders_for_occurrence
+        from app.modules.reminders.service import (
+            create_reminder_for_occurrence,
+            recalculate_reminders_for_occurrence,
+        )
 
+        prefs = get_or_create_preferences(db, user)
         for occ in affected_occurrences:
-            recalculate_reminders_for_occurrence(db, user, occ)
+            updated_count = recalculate_reminders_for_occurrence(db, user, occ)
+            if updated_count == 0 and (prefs.email_reminders_enabled or prefs.notifications_enabled):
+                create_reminder_for_occurrence(
+                    db,
+                    user=user,
+                    occurrence=occ,
+                    offset_minutes=prefs.default_reminder_offset_minutes,
+                    reminder_type="pre_start",
+                    channel=prefs.default_reminder_channel or "both",
+                    commit=False,
+                )
     except ImportError:
         pass
 
