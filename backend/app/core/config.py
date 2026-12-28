@@ -78,6 +78,27 @@ class Settings(BaseSettings):
         return v.strip()
 
     @property
+    def effective_database_url(self) -> str:
+        import os
+
+        url = self.DATABASE_URL.strip()
+        if os.environ.get("VERCEL") == "1" and url.startswith("sqlite:///./"):
+            return "sqlite:////tmp/daypilot.db"
+        if url.startswith("postgres://"):
+            return url.replace("postgres://", "postgresql+psycopg://", 1)
+        if url.startswith("postgresql://") and "+psycopg" not in url:
+            return url.replace("postgresql://", "postgresql+psycopg://", 1)
+        return url
+
+    @property
+    def effective_evidence_dir(self) -> str:
+        import os
+
+        if os.environ.get("VERCEL") == "1" and self.EVIDENCE_STORAGE_DIR.startswith("./"):
+            return "/tmp/evidence"
+        return self.EVIDENCE_STORAGE_DIR
+
+    @property
     def cors_origin_list(self) -> list[str]:
         if not self.CORS_ORIGINS:
             return []

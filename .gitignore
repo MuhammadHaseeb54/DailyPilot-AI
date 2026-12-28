@@ -39,3 +39,9 @@ Thumbs.db
 
 # Local uploads / evidence storage
 backend/storage/
+
+# Vercel local project links
+.vercel/
+backend/.vercel/
+mobile/.vercel/
+mobile/dist/

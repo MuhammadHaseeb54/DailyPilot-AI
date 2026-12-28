@@ -15,9 +15,3 @@ httpx==0.28.1
 python-multipart==0.0.20
 python-dateutil==2.9.0.post0
 tzdata==2024.2
-
-# Testing & QA
-pytest==8.3.4
-pytest-asyncio==0.25.0
-pytest-cov==6.0.0
-ruff==0.8.4

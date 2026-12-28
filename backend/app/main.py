@@ -1,4 +1,5 @@
 import asyncio
+import os
 import time
 from contextlib import asynccontextmanager, suppress
 
@@ -16,6 +17,7 @@ from app.core.exceptions import (
     validation_exception_handler,
 )
 from app.core.logging import configure_logging, get_logger, metrics
+from app.database import Base  # noqa: F401 - ensures all models are registered
 from app.database.session import SessionLocal, engine
 
 configure_logging()
@@ -44,12 +46,22 @@ async def _local_reminder_loop() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
+    is_vercel = os.environ.get("VERCEL") == "1"
+    if is_vercel:
+        # Ensure schema exists on serverless cold start (for Postgres or ephemeral /tmp SQLite)
+        Base.metadata.create_all(bind=engine)
     logger.info(
         "Starting DayPilot AI backend",
-        extra={"extra_fields": {"environment": settings.ENVIRONMENT, "version": settings.APP_VERSION}},
+        extra={
+            "extra_fields": {
+                "environment": settings.ENVIRONMENT,
+                "version": settings.APP_VERSION,
+                "vercel": is_vercel,
+            }
+        },
     )
     bg_task = None
-    if settings.USE_IN_MEMORY_BROKER and settings.ENVIRONMENT != "test":
+    if settings.USE_IN_MEMORY_BROKER and settings.ENVIRONMENT != "test" and not is_vercel:
         bg_task = asyncio.create_task(_local_reminder_loop())
     yield
     if bg_task is not None:
@@ -75,6 +87,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list or ["*"],
+        allow_origin_regex=r"https://.*\.vercel\.app",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

@@ -240,7 +240,7 @@ async def upload_check_in_evidence(
     safe_name = SAFE_FILENAME_RE.sub("_", Path(upload.filename or "evidence.bin").name)
     checksum = hashlib.sha256(raw_bytes).hexdigest()
 
-    storage_root = Path(settings.EVIDENCE_STORAGE_DIR)
+    storage_root = Path(settings.effective_evidence_dir)
     user_dir = storage_root / user.id
     user_dir.mkdir(parents=True, exist_ok=True)
     storage_key = f"{user.id}/{check_in.id}_{checksum[:12]}_{safe_name}"

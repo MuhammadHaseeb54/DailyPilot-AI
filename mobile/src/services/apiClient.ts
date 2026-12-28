@@ -30,8 +30,7 @@ export interface TokenStore {
 }
 
 const DEFAULT_API_URL =
-  (typeof process !== "undefined" && process.env?.EXPO_PUBLIC_API_URL) ||
-  "http://localhost:8000/api/v1";
+  process.env.EXPO_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
 export class ApiClient {
   baseUrl: string;
