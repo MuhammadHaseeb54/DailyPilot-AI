@@ -2,6 +2,11 @@
 
 > **Plan → Remind → Verify → Analyze → Adapt → Improve**
 
+### Live Production Deployment (Vercel + Neon Postgres)
+- **Live App (Frontend):** https://dailypilot-ai-frontend.vercel.app
+- **Live Backend API:** https://dailypilot-ai-backend.vercel.app
+- **Live Swagger / OpenAPI Docs:** https://dailypilot-ai-backend.vercel.app/docs
+
 DayPilot AI is an intelligent full-stack mobile productivity and accountability application built with **React Native (Expo + TypeScript)**, **FastAPI (Python)**, **PostgreSQL**, **Redis + Celery**, a **Deterministic Smart Scheduling Engine**, and a **Controlled Tool-Calling AI Assistant**.
 
 ## Core Capabilities
